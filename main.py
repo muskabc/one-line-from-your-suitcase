@@ -1,32 +1,53 @@
 #!/usr/bin/env python3
 """Write one line spoken by a suitcase right after the trip."""
 
-import os
 import sys
+from pathlib import Path
 
 LINE = (
     "I hauled four just-in-case outfits through two airports "
     "so you could wear the same shirt six days straight."
 )
 
+DEFAULT_DESTINATION = Path("/output/entry.txt")
+MAX_ENTRY_CHARS = 160
+
+
+def checked_payload():
+    """Return the entry bytes, refusing anything the gate would reject."""
+    spoken = LINE.strip()
+    if not spoken:
+        raise ValueError("entry line must not be blank")
+    if "\n" in spoken or "\r" in spoken:
+        raise ValueError("entry line must stay on a single line")
+    rendered = spoken + "\n"
+    if len(rendered) > MAX_ENTRY_CHARS:
+        raise ValueError(
+            f"entry is {len(rendered)} characters; limit is {MAX_ENTRY_CHARS}"
+        )
+    return rendered.encode("utf-8")
+
 
 def write_entry(destination):
-    """Persist the line as UTF-8 with a single trailing newline."""
-    parent = os.path.dirname(os.path.abspath(destination))
-    os.makedirs(parent, exist_ok=True)
-    payload = (LINE + "\n").encode("utf-8")
-    with open(destination, "wb") as handle:
-        handle.write(payload)
+    """Create parent folders as needed, then persist the checked entry."""
+    target = Path(destination).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(checked_payload())
     try:
-        os.chmod(destination, 0o644)
+        target.chmod(0o644)
     except OSError:
-        # Permissions are best-effort; the written entry is what counts.
+        # A chmod refusal should not discard an otherwise valid entry.
         pass
+    return target
 
 
 def main(argv):
-    write_entry(argv[1] if len(argv) > 1 else "/output/entry.txt")
-    print(LINE)
+    arguments = argv[1:]
+    if len(arguments) > 1:
+        print("usage: main.py [output-path]", file=sys.stderr)
+        return 2
+    write_entry(arguments[0] if arguments else DEFAULT_DESTINATION)
+    print(LINE.strip())
     return 0
 
 
